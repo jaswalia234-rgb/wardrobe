@@ -74,6 +74,30 @@ textarea.field{width:100%;min-height:260px;font:13.5px/1.5 ui-monospace,Menlo,mo
 .prev hr{border:0;border-top:1px solid var(--surf3);margin:12px 0}
 .prev .dia{font-style:italic;color:var(--text2)}
 .prev .pink{color:#C77C93}
+.prev .co{background:var(--surf2);border-radius:10px;padding:10px 12px;margin:6px 0}
+.prev .dg{margin:8px 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.prev .dg img{max-width:100%;max-height:220px;border-radius:8px;background:#fff}
+/* crop a diagram */
+#cropper{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+#cropWrap{position:relative;max-width:min(96vw,900px);max-height:72vh;touch-action:none;user-select:none}
+#cropImg{display:block;max-width:min(96vw,900px);max-height:72vh;border-radius:8px}
+#cropBox{position:absolute;border:2px solid var(--acc);background:rgba(231,169,162,.18);display:none;pointer-events:none}
+#cropper .row{justify-content:center}
+#cropHint{color:#F3E8E4;font-size:14px}
+#checker{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.6);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 12px calc(env(safe-area-inset-bottom,0px) + 16px)}
+#checker .ck{background:var(--surf);border-radius:22px;padding:16px;max-width:640px;width:100%;display:flex;flex-direction:column;gap:12px}
+#checker .ckTop{display:flex;justify-content:space-between;align-items:center}
+#checker h2{margin:0;font-size:21px}
+.ckCard{background:var(--bg);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ckQ{font-weight:600}
+.ckL{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ckL .eq{font:13px ui-monospace,Menlo,monospace;background:var(--surf2);border-radius:6px;padding:2px 6px}
+.ckWhy{margin:0;color:var(--text);font-size:15px}
+.ckWhy .eq{font:13px ui-monospace,Menlo,monospace;background:var(--surf2);border-radius:6px;padding:1px 5px}
+.ckAdd{font-size:14px;color:var(--text2);display:flex;gap:6px;align-items:center}
+.vb{display:inline-block;font-size:12px;font-weight:700;border-radius:10px;padding:2px 8px;background:var(--surf2);color:var(--text2)}
+.vb.bad{background:var(--warn);color:var(--ink)}.vb.good{background:var(--ok);color:var(--ink)}
+.ghost.on{background:var(--acc);border-color:var(--acc);color:var(--ink)}
 .prev details.tg{margin:6px 0;padding:2px 0 2px 4px}
 .prev details.tg summary{cursor:pointer;font-weight:600}
 .prev details.tg > :not(summary){margin-left:20px}
@@ -99,6 +123,7 @@ a{color:var(--acc)}
     <div class="seg" id="mode"><button data-m="notes" class="on">lecture notes</button><button data-m="diary">diary</button></div>
     <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf,image/*" multiple hidden>
       <b>add your pages</b><br>a GoodNotes PDF or photos · tap, or drop them here</label>
+    <div class="row"><input class="field" id="pasteBox" placeholder="or tap here and paste (⌘V)" style="flex:1" inputmode="none" autocomplete="off"><button class="ghost" id="pasteBtn">paste</button></div>
     <div class="thumbs" id="thumbs"></div>
     <button class="big" id="read" disabled>read my handwriting</button>
     <div class="bar" id="bar"><div id="fill"></div></div>
@@ -164,8 +189,34 @@ document.querySelectorAll("#mode button").forEach(function (b) {
 var drop = $("drop");
 ["dragenter", "dragover"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add("over"); }); });
 ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove("over"); }); });
-drop.addEventListener("drop", function (ev) { addFiles(ev.dataTransfer.files); });
-$("file").onchange = function () { addFiles(this.files); this.value = ""; };
+drop.addEventListener("drop", function (ev) { addFiles(Array.from(ev.dataTransfer.files || [])); });
+$("file").onchange = function () { var picked = Array.from(this.files || []); this.value = ""; addFiles(picked); };
+// 2) paste: ⌘V anywhere, or tap the paste box on iPad/iPhone and choose Paste
+function filesFromClipboard(cd) {
+  var out = [];
+  if (!cd) return out;
+  Array.from(cd.files || []).forEach(function (f) { out.push(f); });
+  if (!out.length) Array.from(cd.items || []).forEach(function (it) { if (it.kind === "file") { var f = it.getAsFile(); if (f) out.push(f); } });
+  return out;
+}
+document.addEventListener("paste", function (ev) {
+  if (ev.target && (ev.target.id === "md" || ev.target.id === "title" || ev.target.id === "week" || ev.target.id === "passIn")) return;   // normal text pasting
+  var files = filesFromClipboard(ev.clipboardData);
+  if (files.length) { ev.preventDefault(); addFiles(files); $("pasteBox").value = ""; }
+  else if (ev.target && ev.target.id === "pasteBox") { ev.preventDefault(); setStatus("there's no PDF or picture on your clipboard: copy the pages in GoodNotes first", true); }
+});
+$("pasteBtn").onclick = async function () {
+  // the newer clipboard reader (Mac Safari / Chrome); on iPad, tap the box and choose Paste instead
+  if (!navigator.clipboard || !navigator.clipboard.read) { $("pasteBox").focus(); return; }
+  try {
+    var items = await navigator.clipboard.read(), files = [];
+    for (var i = 0; i < items.length; i++) {
+      var types = items[i].types, t = types.find(function (x) { return x === "application/pdf"; }) || types.find(function (x) { return /^image\//.test(x); });
+      if (t) { var blob = await items[i].getType(t); files.push(new File([blob], t === "application/pdf" ? "pasted.pdf" : "pasted." + t.split("/")[1], { type: t })); }
+    }
+    if (files.length) addFiles(files); else setStatus("there's no PDF or picture on your clipboard: copy the pages in GoodNotes first", true);
+  } catch (e) { $("pasteBox").focus(); setStatus("tap the box, then Paste", false); }
+};
 
 function toJpeg(source, w, h) {
   var scale = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement("canvas");
@@ -188,13 +239,15 @@ async function addFiles(list) {
           await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
           pages.push(await toJpeg(c, c.width, c.height));
         }
-      } else if (/^image\//.test(f.type)) {
-        var bmp = await createImageBitmap(f);
-        pages.push(await toJpeg(bmp, bmp.width, bmp.height));
+      } else if (/^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name || "")) {
+        var bmp = null;
+        try { bmp = await createImageBitmap(f); } catch (e) {}
+        if (!bmp) bmp = await new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error("this photo format couldn't be opened")); }; im.src = URL.createObjectURL(f); });
+        pages.push(await toJpeg(bmp, bmp.width || bmp.naturalWidth, bmp.height || bmp.naturalHeight));
       }
     } catch (e) { setStatus("couldn't read " + f.name + ": " + (e.message || e), true); }
   }
-  drawThumbs(); setStatus(pages.length ? pages.length + " page" + (pages.length === 1 ? "" : "s") + " ready" : "");
+  drawThumbs(); setStatus(pages.length ? pages.length + " page" + (pages.length === 1 ? "" : "s") + " ready" + (list.length > 1 ? " (" + list.length + " files added)" : "") : "");
 }
 function drawThumbs() {
   var t = $("thumbs"); t.innerHTML = "";
@@ -215,7 +268,7 @@ function bar(p) { $("bar").style.display = p == null ? "none" : "block"; $("fill
 function notesPrompt(n, of) {
   return "This is a photo of page " + n + " of " + of + " of my handwritten university lecture notes. Transcribe EXACTLY what I wrote. Do not add, explain, summarise or reword anything; only fix obvious spelling slips or misreads.\n\n" +
   "Reply in EXACTLY this plain-text format (no JSON, no code fences):\nWEEK: the week number if the notes say it, else none\nLECTURE: the lecture's title or topic as the notes name it, else none\nCOURSE: one of " + COURSES.join(", ") + " if the notes clearly belong to one, else none\nUNSURE: words or symbols you weren't sure about, separated by semicolons, else none\nNOTES:\nthe notes, on the following lines\n\n" +
-  "Rules for the NOTES: copy line by line, exactly as written, keeping each line on its own line, my arrows (→ ↳), indents and EXAMPLES: labels. Headings or titles I wrote can start with ##. Write maths as LaTeX in $...$ where you can (e.g. $\\hat{\\beta}_1$, $H_0$, $\\frac{1}{n}\\sum_{i=1}^{n}\\hat{u}_i$). A line I drew across the page: ---. Drawings or graphs: [diagram: what it shows]. A question I wrote (Q:, Question, Exercise, or ending in ?): \"▸ the question\", with its working/answer on the lines under it indented by two spaces. "+
+  "Rules for the NOTES: copy line by line, exactly as written, keeping each line on its own line, my arrows (→ ↳), indents and EXAMPLES: labels. Headings or titles I wrote can start with ##. Write maths as LaTeX in $...$ where you can (e.g. $\\hat{\\beta}_1$, $H_0$, $\\frac{1}{n}\\sum_{i=1}^{n}\\hat{u}_i$). A line I drew across the page: ---. Drawings or graphs: [diagram: what it shows]. A question I wrote (Q:, Question, Exercise, or ending in ?): \"▸ the question\", with its answer (A:) and working on the lines under it indented by two spaces; every question is separate, even if two look alike. A boxed or square-bracketed passage: start each of its lines with \"> \". A margin or side note, or one with an arrow pointing at a line: put it right after that line as \"  - ↳ the note\". Keep circled or bracketed numbers (①, (1)) as \"(1)\". Keep EXAMPLE:, Claim:, Proof:, i), ii) labels. Notation: my curly F is \\mathcal{F}, ø is \\emptyset, a complement is A^c, set difference is \\setminus. "+
   "- A word you genuinely can't read: [?].";
 }
 function diaryPrompt(n, of) {
@@ -243,7 +296,7 @@ $("read").onclick = async function () {
         if (!all.week && r.week) all.week = String(r.week).replace(/\D/g, "");
         if (!all.lecture && r.lecture) all.lecture = String(r.lecture);
         if (!all.course && r.course && COURSES.indexOf(String(r.course).toUpperCase()) >= 0) all.course = String(r.course).toUpperCase();
-        if (r.markdown) all.md.push(String(r.markdown));
+        if (r.markdown) all.md.push(String(r.markdown).replace(/\[diagram:/gi, "[diagram p" + (k + 1) + ":"));
       } else {
         if (!all.date && /^\d{4}-\d\d-\d\d$/.test(r.date || "")) all.date = r.date;
         (r.paragraphs || []).forEach(function (p) { if (String(p).trim()) all.paras.push(String(p).trim()); });
@@ -262,17 +315,19 @@ $("read").onclick = async function () {
 
 // ---------- review ----------
 function showResult(a) {
+  crops = {}; diagramUrls = {};
   $("result").classList.remove("hide");
   $("notesMeta").classList.toggle("hide", mode !== "notes");
   $("diaryMeta").classList.toggle("hide", mode !== "diary");
   if (mode === "notes") {
     $("week").value = a.week || ""; $("title").value = titleCase(a.lecture || ""); $("course").value = a.course || "";
-    $("md").value = a.md.join("\n\n---\n\n").trim();
+    $("md").value = formulaLines(tidyMaths(a.md.join("\n\n").trim()));
   } else {
     var d = new Date(); $("date").value = a.date || (d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
     moods = a.mood.slice(0, 2); drawMoods();
     $("md").value = a.paras.join("\n\n");
   }
+  checks = (a.unsure || []).filter(function (u) { return /^check:/i.test(u); }); checked = false;
   var fx = a.fixed || [];
   $("unsure").classList.toggle("hide", !a.unsure.length && !fx.length);
   $("unsure").textContent = (a.unsure.length ? "not sure about: " + a.unsure.join(" · ") + " (check these)" : "") + (a.unsure.length && fx.length ? "\n" : "") + (fx.length ? "fixed using context: " + fx.join(" · ") : "");
@@ -292,6 +347,27 @@ function drawMoods() {
 var pad = function (n) { return String(n).padStart(2, "0"); };
 function titleCase(s) { var small = /^(a|an|and|as|at|but|by|for|in|of|on|or|the|to|vs|via)$/i; return s.split(" ").map(function (w, i) { return i && small.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1); }).join(" "); }
 $("md").oninput = render; $("title").oninput = render; $("week").oninput = render;
+
+// your notation, applied inside the maths: curly F, empty set, complements, set minus
+function tidyMaths(md) {
+  return String(md).replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, function (whole, blockEq, inl) {
+    var e = blockEq != null ? blockEq : inl;
+    e = e.replace(/\\mathscr\{F\}|\\mathfrak\{F\}|\\mathbb\{F\}|\\mathcal\{F\}/g, "\\mathcal{F}")
+         .replace(/\\(in|notin|subseteq)\s*\\Sigma\b/g, "\\$1 \\mathcal{F}")
+         .replace(/\\(varphi|phi)(?![a-zA-Z(_^])/g, "\\emptyset")
+         .replace(/\^\s*\{?\\circ\}?/g, "^c")
+         .replace(/\\backslash/g, "\\setminus");
+    return blockEq != null ? "$$" + e + "$$" : "$" + e + "$";
+  });
+}
+// a line that's just one formula (maybe with a "(2)" reference) → its own equation line
+function formulaLines(md) {
+  return String(md).split("\n").map(function (l) {
+    var m = l.match(/^(\s*)\$([^$]+)\$\s*([,.;])?\s*(?:\$\\(?:rightarrow|to)\$\s*)?(\(\d+\))?\s*$/);
+    if (!m || m[1].length) return l;                       // keep indented ones (inside toggles/bullets) as they are
+    return "$$" + m[2].trim() + (m[4] ? " \\quad " + m[4] : "") + "$$";
+  }).join("\n");
+}
 
 // markdown → a list of block descriptions (used for both the preview and Notion)
 function parse(md) {
@@ -317,7 +393,12 @@ function parse(md) {
     else if ((m = t.match(/^#\s+(.*)$/))) out.push({ type: "h2", text: m[1] });
     else if ((m = raw.match(/^(\s*)[-*•]\s+(.*)$/))) out.push({ type: "bullet", text: m[2], depth: Math.min(2, Math.floor(m[1].replace(/\t/g, "  ").length / 2)) });
     else if ((m = raw.match(/^(\s*)\d+[.)]\s+(.*)$/))) out.push({ type: "number", text: m[2], depth: Math.min(2, Math.floor(m[1].replace(/\t/g, "  ").length / 2)) });
-    else if ((m = t.match(/^\[diagram:\s*(.*)\]$/i))) out.push({ type: "diagram", text: m[1] });
+    else if ((m = t.match(/^\[diagram(?:\s+p(\d+))?:\s*(.*)\]$/i))) out.push({ type: "diagram", text: m[2], page: m[1] ? parseInt(m[1], 10) : null });
+    else if (/^>\s?/.test(t)) {
+      var box = [t.replace(/^>\s?/, "")];
+      while (i + 1 < lines.length && /^\s*>\s?/.test(lines[i + 1])) { i++; box.push(lines[i].trim().replace(/^>\s?/, "")); }
+      out.push({ type: "callout", text: box.join("\n") });
+    }
     else if ((m = t.match(/^\*\*([^*]+?:)\*\*\s*(.*)$/))) out.push({ type: "def", term: m[1], text: m[2] });
     else out.push({ type: "para", text: t });
     i++;
@@ -348,7 +429,8 @@ function render() {
       else if (b.type === "number") h += "<ol" + ind + "><li>" + htmlPieces(b.text) + "</li></ol>";
       else if (b.type === "equation") h += '<span class="beq">' + esc(b.text) + "</span>";
       else if (b.type === "divider") h += "<hr>";
-      else if (b.type === "diagram") h += '<p class="dia">[diagram: ' + esc(b.text) + "]</p>";
+      else if (b.type === "diagram") { var key = dKey(b), cr = crops[key]; h += '<div class="dg">' + (cr ? '<img src="' + cr.url + '" alt="">' : "") + '<p class="dia">' + esc(b.text) + '</p><button class="ghost" data-crop="' + esc(key) + '" data-page="' + (b.page || "") + '">' + (cr ? "change picture" : "add picture") + "</button></div>"; }
+      else if (b.type === "callout") h += '<div class="co">' + b.text.split("\n").map(htmlPieces).join("<br>") + "</div>";
       else if (b.type === "def") h += '<p><span class="term">' + esc(b.term) + "</span> " + htmlPieces(b.text) + "</p>";
       else h += "<p>" + htmlPieces(b.text) + "</p>";
     });
@@ -357,6 +439,103 @@ function render() {
     $("md").value.split(/\n\s*\n/).forEach(function (p) { if (p.trim()) h += "<p>" + esc(p.trim()) + "</p>"; });
   }
   $("prev").innerHTML = h;
+}
+
+// ---------- diagram pictures: crop from the original page ----------
+var crops = {}, diagramUrls = {}, checks = [], checked = false;
+function dKey(b) { return (b.page || "") + "|" + b.text; }
+$("prev").addEventListener("click", function (ev) {
+  var btn = ev.target.closest("[data-crop]"); if (!btn) return;
+  openCropper(btn.dataset.crop, parseInt(btn.dataset.page, 10) || 1);
+});
+function openCropper(key, pageNo) {
+  var page = Math.min(Math.max(pageNo, 1), pages.length);
+  if (!pages.length) { setStatus("add your pages again to crop a picture", true); return; }
+  var wrap = document.createElement("div"); wrap.id = "cropper";
+  wrap.innerHTML = '<div id="cropHint">drag a box around the diagram</div><div id="cropWrap"><img id="cropImg" alt=""><div id="cropBox"></div></div>' +
+    '<div class="row"><button class="ghost" id="cPrev" style="color:#F3E8E4">‹ page</button><span id="cPage" style="color:#F3E8E4;font-size:14px"></span><button class="ghost" id="cNext" style="color:#F3E8E4">page ›</button></div>' +
+    '<div class="row"><button class="big" id="cUse">use this</button><button class="ghost" id="cWhole" style="color:#F3E8E4">whole page</button><button class="ghost" id="cDel" style="color:#F3E8E4">no picture</button><button class="ghost" id="cCancel" style="color:#F3E8E4">cancel</button></div>';
+  document.body.appendChild(wrap);
+  var img = $("cropImg"), box = $("cropBox"), sel = null, start = null;
+  function show() { img.src = URL.createObjectURL(pages[page - 1]); $("cPage").textContent = "page " + page + " of " + pages.length; sel = null; box.style.display = "none"; }
+  show();
+  $("cPrev").onclick = function () { if (page > 1) { page--; show(); } };
+  $("cNext").onclick = function () { if (page < pages.length) { page++; show(); } };
+  var cw = $("cropWrap");
+  function pos(ev) { var r = img.getBoundingClientRect(); return { x: Math.min(Math.max(ev.clientX - r.left, 0), r.width), y: Math.min(Math.max(ev.clientY - r.top, 0), r.height) }; }
+  cw.addEventListener("pointerdown", function (ev) { ev.preventDefault(); start = pos(ev); try { cw.setPointerCapture(ev.pointerId); } catch (e) {} });
+  cw.addEventListener("pointermove", function (ev) {
+    if (!start) return; var p = pos(ev);
+    sel = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+    box.style.display = "block"; box.style.left = sel.x + "px"; box.style.top = sel.y + "px"; box.style.width = sel.w + "px"; box.style.height = sel.h + "px";
+  });
+  cw.addEventListener("pointerup", function () { start = null; });
+  function close() { wrap.remove(); render(); }
+  function cut(area) {
+    var r = img.getBoundingClientRect(), sx = img.naturalWidth / r.width, sy = img.naturalHeight / r.height;
+    var a = area || { x: 0, y: 0, w: r.width, h: r.height }, c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(a.w * sx)); c.height = Math.max(1, Math.round(a.h * sy));
+    var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, a.x * sx, a.y * sy, a.w * sx, a.h * sy, 0, 0, c.width, c.height);
+    c.toBlob(function (blob) { crops[key] = { blob: blob, url: URL.createObjectURL(blob) }; delete diagramUrls[key]; close(); }, "image/jpeg", 0.9);
+  }
+  $("cUse").onclick = function () { if (!sel || sel.w < 12 || sel.h < 12) { $("cropHint").textContent = "drag a box first (or tap whole page)"; return; } cut(sel); };
+  $("cWhole").onclick = function () { cut(null); };
+  $("cDel").onclick = function () { delete crops[key]; delete diagramUrls[key]; close(); };
+  $("cCancel").onclick = close;
+}
+// ---------- quick check: flagged steps, explained, before saving ----------
+function openCheck() {
+  var w = document.createElement("div"); w.id = "checker";
+  w.innerHTML = '<div class="ck"><div class="ckTop"><h2>quick check ✏️</h2><button class="ghost" id="ckClose">✕</button></div>' +
+    '<div class="sub">a few steps looked off. here’s what’s going on, so you know for the exam (still worth a glance at your slides).</div><div id="ckList"></div>' +
+    '<button class="big" id="ckSave">save to notion</button></div>';
+  document.body.appendChild(w);
+  $("ckClose").onclick = function () { w.remove(); };
+  var list = $("ckList"), course = $("course").value, notes = $("md").value;
+  var cards = checks.map(function (c, i) {
+    var d = document.createElement("div"); d.className = "ckCard";
+    d.innerHTML = '<div class="ckQ">' + htmlPieces(c.replace(/^check:\s*/i, "")) + '</div><div class="status">thinking it through…</div>';
+    list.appendChild(d);
+    return api("/ink/explain", { item: c, notes: notes, course: course }).then(function (r) {
+      var badge = r.verdict === "wrong" ? '<span class="vb bad">looks wrong</span>' : r.verdict === "right" ? '<span class="vb good">actually fine ✓</span>' : '<span class="vb">not sure</span>';
+      d.innerHTML = '<div class="ckQ">' + badge + " " + htmlPieces(c.replace(/^check:\s*/i, "")) + "</div>" +
+        (r.line ? '<div class="ckL"><span class="label">you wrote</span><span class="eq">' + esc(r.line.replace(/^\$+|\$+$/g, "")) + "</span></div>" : "") +
+        (r.fix ? '<div class="ckL"><span class="label">should be</span><span class="eq">' + esc(r.fix.replace(/^\$+|\$+$/g, "")) + "</span></div>" : "") +
+        '<p class="ckWhy">' + htmlPieces(r.why) + "</p>" +
+        '<label class="ckAdd"><input type="checkbox"' + (r.verdict === "wrong" ? " checked" : "") + "> add this explanation to my notes</label>" +
+        (r.fix ? '<div class="row"><button class="ghost on" data-k="fix">use the correct version</button><button class="ghost" data-k="keep">keep mine</button></div>' : "");
+      d._r = r; d._use = !!r.fix;
+      d.querySelectorAll("[data-k]").forEach(function (b) { b.onclick = function () { d._use = b.dataset.k === "fix"; d.querySelectorAll("[data-k]").forEach(function (x) { x.classList.toggle("on", x === b); }); }; });
+    }).catch(function (e) { d.innerHTML = '<div class="ckQ">' + htmlPieces(c.replace(/^check:\s*/i, "")) + '</div><div class="status err">couldn’t explain this one: ' + esc(e.message || e) + "</div>"; });
+  });
+  $("ckSave").onclick = function () {
+    var md = $("md").value;
+    list.querySelectorAll(".ckCard").forEach(function (d) {
+      var r = d._r; if (!r) return;
+      var add = d.querySelector(".ckAdd input"), line = r.line && md.indexOf(r.line) >= 0 ? r.line : null;
+      // find the line in your notes even if the $ signs differ
+      if (!line && r.line) { var bare = r.line.replace(/^\$+|\$+$/g, ""); md.split("\n").some(function (l) { if (l.indexOf(bare) >= 0) { line = l; return true; } }); }
+      var note = add && add.checked ? "> 💡 " + r.why.replace(/\n+/g, " ") : "";
+      if (line) {
+        var newLine = d._use && r.fix ? (/^\s*\$\$/.test(line) && !/^\s*\$/.test(r.fix) ? "$$" + r.fix.replace(/^\$+|\$+$/g, "") + "$$" : r.fix) : line;
+        var indent = (line.match(/^\s*/) || [""])[0];
+        md = md.replace(line, newLine + (note ? "\n" + indent + note : ""));
+      } else if (note) md += "\n\n" + note;
+    });
+    $("md").value = md; render();
+    checked = true; w.remove(); $("save").click();
+  };
+}
+
+// upload the pictures you cropped, just before saving
+async function uploadCrops() {
+  var keys = Object.keys(crops).filter(function (k) { return !diagramUrls[k]; });
+  for (var i = 0; i < keys.length; i++) {
+    saveMsg("adding diagram pictures… " + (i + 1) + " of " + keys.length);
+    var r = await api("/ink/image", { image: await b64(crops[keys[i]].blob), name: "diagram " + (i + 1) });
+    diagramUrls[keys[i]] = r.url;
+  }
 }
 
 // ---------- Notion blocks ----------
@@ -380,7 +559,8 @@ function toLine(c) {
   if (c.type === "number") return "1. " + c.text;
   if (c.type === "def") return "**" + c.term + "** " + c.text;
   if (c.type === "divider") return "---";
-  if (c.type === "diagram") return "[diagram: " + c.text + "]";
+  if (c.type === "diagram") return "[diagram" + (c.page ? " p" + c.page : "") + ": " + c.text + "]";
+  if (c.type === "callout") return c.text.split("\n").map(function (x) { return "> " + x; }).join("\n");
   if (/^h[234]$/.test(c.type)) return "#### " + c.text;
   return c.text || "";
 }
@@ -397,6 +577,8 @@ function noteBlocks(md) {
       out.push({ object: "block", type: "toggle", toggle: { rich_text: rich(b.text), children: kids } });
       return;
     }
+    // Example / Claim / Proof / i) parts are always the small headings, like your other pages
+    if (/^h[23]$/.test(b.type) && /^(examples?\b|example\s*\d|claim\b|proof\b|lemma\b|theorem\b|definition\b|corollary\b|remark\b|[ivx]+\)|\d+\))/i.test(b.text.trim())) b.type = "h4";
     if (/^h[234]$/.test(b.type)) {
       var key = "heading_" + b.type.slice(1);
       if (out.length) out.push(blank());                       // an empty line before each heading, like your pages
@@ -408,10 +590,21 @@ function noteBlocks(md) {
       stack = [blk];
     } else if (b.type === "equation") blk = { object: "block", type: "equation", equation: { expression: b.text } };
     else if (b.type === "divider") blk = { object: "block", type: "divider", divider: {} };
-    else if (b.type === "diagram") blk = { object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: "[diagram: " + b.text + "]" }, annotations: { italic: true } }] } };
+    else if (b.type === "diagram") {
+      var u = diagramUrls[dKey(b)];
+      blk = u ? { object: "block", type: "image", image: { type: "external", external: { url: u }, caption: rich(b.text) } }
+              : { object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: "[diagram: " + b.text + "]" }, annotations: { italic: true } }] } };
+    }
+    else if (b.type === "callout") {
+      var bulb = /^💡\s*/.test(b.text);
+      blk = { object: "block", type: "callout", callout: { rich_text: rich(b.text.replace(/^💡\s*/, "")), color: bulb ? "yellow_background" : "gray_background", icon: { type: "emoji", emoji: bulb ? "💡" : "📌" } } };
+    }
     else if (b.type === "def") blk = { object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: b.term + " " }, annotations: { bold: true, color: "brown" } }].concat(rich(b.text)) } };
     else blk = { object: "block", type: "paragraph", paragraph: { rich_text: rich(b.text) } };
     if (b.type !== "bullet" && b.type !== "number") stack = [];
+    // two identical blocks in a row (a page overlap): keep one
+    var last = out[out.length - 1];
+    if (last && blk.type !== "divider" && JSON.stringify(last) === JSON.stringify(blk)) return;
     out.push(blk);
   });
   return out;
@@ -425,9 +618,11 @@ $("save").onclick = async function () {
     if (mode === "notes") {
       var week = $("week").value.trim(), title = $("title").value.trim(), course = $("course").value;
       if (!week || !title) { saveMsg("add the week number and lecture title first", "err"); return; }
+      if (checks.length && !checked) { $("save").disabled = false; openCheck(); return; }
       var name = "Week " + week + ": " + title;
+      await uploadCrops();
       saveMsg("making “" + name + "”…");
-      var r = await api("/ink/notes", { name: name, course: course, blocks: noteBlocks($("md").value) });
+      var r = await api("/ink/notes", { name: name, course: course, blocks: noteBlocks(formulaLines(tidyMaths($("md").value))) });
       doneMsg("saved “" + name + "”" + (course ? " · " + course : ""), r.url);
     } else {
       var date = $("date").value, paras = $("md").value.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
