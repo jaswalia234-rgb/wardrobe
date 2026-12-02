@@ -10,11 +10,12 @@
   /* the colours from your clock and weather */
   :root { --tile: #c9dcef; --soft: #e4eef8; --ink: #1f3f66; --row: rgba(255,255,255,0.45); --rowdone: #ffffff; --btnfg: #ffffff; }
   /* page colours: add &t=self (or uni, career, tutoring) to the address */
-  body.t-self     { --tile: #f2d3de; --soft: #fae9ef; --ink: #7a2f4a; }
+  body.t-self     { --tile: #c0959e; --soft: #cfabb2; --ink: #45232c; --row: rgba(255,255,255,0.29); --rowdone: rgba(255,255,255,0.54); --btnfg: #fff7f8; }
   /* dark ones: navy for career, mocha brown for uni */
-  body.t-uni      { --tile: #5b4234; --soft: #6f5444; --ink: #f4e8de; --row: rgba(255,255,255,0.08); --rowdone: rgba(255,255,255,0.2); --btnfg: #5b4234; }
+  body.t-uni      { --tile: #5a3d33; --soft: #6e4f44; --ink: #f6e9e2; --row: rgba(255,255,255,0.09); --rowdone: rgba(255,255,255,0.22); --btnfg: #5a3d33; }
   body.t-career   { --tile: #1e3354; --soft: #2c456c; --ink: #e8eef8; --row: rgba(255,255,255,0.08); --rowdone: rgba(255,255,255,0.2); --btnfg: #1e3354; }
-  body.t-tutoring { --tile: #dcd3ee; --soft: #eee9f7; --ink: #47366e; }
+  body.t-library  { --tile: #f3e8cf; --soft: #faf3e3; --ink: #5c4a2a; --row: rgba(255,255,255,0.5); --rowdone: #ffffff; --btnfg: #fffaf0; }
+  body.t-tutoring { --tile: #584c6c; --soft: #6a5e80; --ink: #f0ebf7; --row: rgba(255,255,255,0.09); --rowdone: rgba(255,255,255,0.22); --btnfg: #584c6c; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; }
   body {
@@ -103,6 +104,7 @@
    ?w=middle   today + habits              (one row, tabs on phone)
    ?w=bottom   coming up + catch-up        (one row, tabs on phone)
    ?w=page&t=self&cat=self   clock + that page's to-dos, in that page's colour
+   ?w=library&t=library      clock + at a glance, in warm white
    (single ones still work too: ?w=clock, ?w=weather, ?w=today …)
    ============================================================ */
 const params = new URLSearchParams(location.search);
@@ -329,6 +331,29 @@ async function drawCatch(el) {
   } catch (e) { fail(el, '<span class="title">catch-up</span>', e); }
 }
 
+/* ---------- at a glance (library) ---------- */
+async function drawGlance(el) {
+  try {
+    const [t, h, s] = await Promise.all([api('/todos'), api('/habits'), api('/schedule')]);
+    const today = t.todos.filter((x) => x.date === t.today).length;
+    const earlier = t.todos.filter((x) => x.date && x.date < t.today).length;
+    const hd = h.habits.filter((x) => x.status === 'done').length, ht = h.habits.length;
+    const now = new Date();
+    const cls = s.items.find((x) => !/due/i.test(x.name) && new Date(x.end || x.start) > now);
+    const due = s.items.find((x) => /due/i.test(x.name) && new Date(x.start) > now);
+    const when = (d) => ymd(d) === ymd(now) ? 'today' : ymd(d) === ymd(new Date(now.getTime() + 86400000)) ? 'tomorrow' : dayName(d);
+    el.innerHTML = `
+      <span class="title">at a glance</span>
+      <div class="list" style="gap:6px;margin-top:8px">
+        <div class="item"><div class="s"><b>to-do</b></div><div class="t">${today} today · ${earlier} earlier</div></div>
+        <div class="item"><div class="s"><b>habits</b></div><div class="t">${hd} of ${ht} done</div>
+          <div class="bar" style="margin:6px 0 0"><div style="width:${ht ? Math.round(hd / ht * 100) : 0}%"></div></div></div>
+        ${cls ? `<div class="item"><div class="s"><b>next class</b></div><div class="t">${esc(cls.name)}</div><div class="s">${when(new Date(cls.start))} ${hm(new Date(cls.start))}${cls.location ? ' · ' + esc(cls.location) : ''}</div></div>` : ''}
+        ${due ? `<div class="item"><div class="s"><b>next deadline</b></div><div class="t">${esc(due.name.replace(/ Submission/i, '').replace(/ is due/i, ''))}</div><div class="s">${when(new Date(due.start))} ${hm(new Date(due.start))}</div></div>` : ''}
+      </div>`;
+  } catch (e) { fail(el, '<span class="title">at a glance</span>', e); }
+}
+
 /* ---------- taps ---------- */
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -352,9 +377,10 @@ const W = {
   habits:   { cls: '',        draw: drawHabits,   every: 5 * 60e3, data: true, tab: 'habits' },
   upcoming: { cls: '',        draw: drawUpcoming, every: 10 * 60e3, data: true, tab: 'coming up' },
   catchup:  { cls: '',        draw: drawCatch,    every: 10 * 60e3, data: true, tab: 'catch-up' },
+  glance:   { cls: '',        draw: drawGlance,   every: 5 * 60e3, data: true, tab: 'glance' },
 };
 // order on every page: time, then weather (home only), then everything else
-const ROWS = { top: ['clock', 'weather', 'next'], middle: ['today', 'habits'], bottom: ['upcoming', 'catchup'], page: ['clock', 'today'] };
+const ROWS = { top: ['clock', 'weather', 'next'], middle: ['today', 'habits'], bottom: ['upcoming', 'catchup'], page: ['clock', 'today'], library: ['clock', 'glance'] };
 let timers = [];
 function start() {
   timers.forEach(clearInterval); timers = [];
@@ -364,10 +390,10 @@ function start() {
   document.body.classList.toggle('rowmode', isRow);
   if (isRow) {
     const two = parts.length === 2;
-    const first = which === 'page' ? 1 : 0;   // on a phone, page rows open on the to-do tab
+    const first = ['page', 'library'].includes(which) ? 1 : 0;   // on a phone, page rows open on the useful tab
     root.innerHTML = `<div class="rowwrap">
       ${two ? `<div class="tabs">${parts.map((p, i) => `<button data-act="tab" data-i="${i}" class="${i === first ? 'on' : ''}">${W[p].tab}</button>`).join('')}</div>` : ''}
-      <div class="cells ${two ? 'two' : 'top'} ${which === 'page' ? 'wide' : ''}">
+      <div class="cells ${two ? 'two' : 'top'} ${['page', 'library'].includes(which) ? 'wide' : ''}">
         ${parts.map((p, i) => `<div class="tile ${W[p].cls} ${i === first ? 'show' : ''}" id="w-${p}"></div>`).join('')}
         ${which === 'top' ? `<div class="strip"><span id="strip-time"></span><span id="strip-weather" style="display:flex;align-items:center;gap:8px"></span></div>` : ''}
       </div></div>`;
