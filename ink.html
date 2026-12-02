@@ -102,6 +102,9 @@ textarea.field{width:100%;min-height:260px;font:13.5px/1.5 ui-monospace,Menlo,mo
 .prev details.tg summary{cursor:pointer;font-weight:600}
 .prev details.tg > :not(summary){margin-left:20px}
 .split{display:grid;gap:12px}
+#pasteBox:empty::before{content:attr(data-ph);color:var(--text3)}
+#pasteBox img,#pasteBox attachment{display:none}
+body.dropping::after{content:"drop your pages anywhere";position:fixed;inset:12px;border:3px dashed var(--acc);border-radius:24px;background:rgba(34,26,29,.55);color:#F3E8E4;font:700 22px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;z-index:40;pointer-events:none}
 @media (min-width:760px){.split{grid-template-columns:1fr 1fr}}
 a{color:var(--acc)}
 </style>
@@ -123,7 +126,7 @@ a{color:var(--acc)}
     <div class="seg" id="mode"><button data-m="notes" class="on">lecture notes</button><button data-m="diary">diary</button></div>
     <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf,image/*" multiple hidden>
       <b>add your pages</b><br>a GoodNotes PDF or photos · tap, or drop them here</label>
-    <div class="row"><input class="field" id="pasteBox" placeholder="or tap here and paste (⌘V)" style="flex:1" inputmode="none" autocomplete="off"><button class="ghost" id="pasteBtn">paste</button></div>
+    <div class="row"><div class="field" id="pasteBox" contenteditable="true" role="textbox" aria-label="paste your pages here" data-ph="or click / tap here and paste (⌘V)" style="flex:1;min-height:42px;outline:none"></div><button class="ghost" id="pasteBtn">paste</button></div>
     <div class="thumbs" id="thumbs"></div>
     <button class="big" id="read" disabled>read my handwriting</button>
     <div class="bar" id="bar"><div id="fill"></div></div>
@@ -193,17 +196,43 @@ drop.addEventListener("drop", function (ev) { addFiles(Array.from(ev.dataTransfe
 $("file").onchange = function () { var picked = Array.from(this.files || []); this.value = ""; addFiles(picked); };
 // 2) paste: ⌘V anywhere, or tap the paste box on iPad/iPhone and choose Paste
 function filesFromClipboard(cd) {
-  var out = [];
+  var out = [], seen = {};
   if (!cd) return out;
-  Array.from(cd.files || []).forEach(function (f) { out.push(f); });
-  if (!out.length) Array.from(cd.items || []).forEach(function (it) { if (it.kind === "file") { var f = it.getAsFile(); if (f) out.push(f); } });
+  var add = function (f) { if (!f) return; var k = f.name + f.size + f.type; if (seen[k]) return; seen[k] = 1; out.push(f); };
+  Array.from(cd.files || []).forEach(add);
+  Array.from(cd.items || []).forEach(function (it) { if (it.kind === "file") add(it.getAsFile()); });
+  // Finder sometimes sends just the file's icon (a small TIFF) along with its name: that's not your page
+  var types = Array.from(cd.types || []);
+  if (out.length && out.every(function (f) { return /tiff/.test(f.type) && f.size < 200000; }) && types.some(function (t) { return /uri-list|file/.test(t); })) return [];
   return out;
 }
-document.addEventListener("paste", function (ev) {
-  if (ev.target && (ev.target.id === "md" || ev.target.id === "title" || ev.target.id === "week" || ev.target.id === "passIn")) return;   // normal text pasting
-  var files = filesFromClipboard(ev.clipboardData);
-  if (files.length) { ev.preventDefault(); addFiles(files); $("pasteBox").value = ""; }
-  else if (ev.target && ev.target.id === "pasteBox") { ev.preventDefault(); setStatus("there's no PDF or picture on your clipboard: copy the pages in GoodNotes first", true); }
+function pasted(ev) {
+  if (ev.target && /^(md|title|week|passIn|date)$/.test(ev.target.id || "")) return;   // normal text pasting into those boxes
+  var cd = ev.clipboardData, files = filesFromClipboard(cd);
+  if (files.length) { ev.preventDefault(); addFiles(files); setTimeout(function () { $("pasteBox").innerHTML = ""; }, 0); return; }
+  if (ev.target && ev.target.closest && ev.target.closest("#pasteBox")) {
+    ev.preventDefault();
+    var got = Array.from((cd && cd.types) || []).join(", ") || "nothing";
+    setStatus("Safari didn’t hand over the file itself (it sent: " + got + "). Drag the PDF onto this window instead, or use add your pages.", true);
+  }
+}
+document.addEventListener("paste", pasted, true);
+// Safari sometimes drops a pasted picture straight into the paste area: pick it up from there
+$("pasteBox").addEventListener("input", function () {
+  var box = this, imgs = Array.from(box.querySelectorAll("img"));
+  if (!imgs.length) { if (box.textContent.trim()) setTimeout(function () { box.textContent = ""; }, 800); return; }
+  Promise.all(imgs.map(function (im) { return fetch(im.src).then(function (r) { return r.blob(); }).catch(function () { return null; }); }))
+    .then(function (blobs) { var fs = blobs.filter(Boolean).map(function (bl, i) { return new File([bl], "pasted-" + i + "." + ((bl.type.split("/")[1]) || "png"), { type: bl.type || "image/png" }); }); box.innerHTML = ""; if (fs.length) addFiles(fs); });
+});
+// 3) drag & drop anywhere in the window
+var dragDepth = 0;
+window.addEventListener("dragenter", function (ev) { if (ev.dataTransfer && Array.from(ev.dataTransfer.types || []).indexOf("Files") >= 0) { dragDepth++; document.body.classList.add("dropping"); } });
+window.addEventListener("dragleave", function () { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dropping"); } });
+window.addEventListener("dragover", function (ev) { ev.preventDefault(); });
+window.addEventListener("drop", function (ev) {
+  ev.preventDefault(); dragDepth = 0; document.body.classList.remove("dropping");
+  if (ev.target && ev.target.closest && ev.target.closest("#drop")) return;   // the box handles its own drops
+  var fs = Array.from((ev.dataTransfer && ev.dataTransfer.files) || []); if (fs.length) addFiles(fs);
 });
 $("pasteBtn").onclick = async function () {
   // the newer clipboard reader (Mac Safari / Chrome); on iPad, tap the box and choose Paste instead
@@ -272,7 +301,7 @@ function notesPrompt(n, of) {
   "- A word you genuinely can't read: [?].";
 }
 function diaryPrompt(n, of) {
-  return "This is a photo of page " + n + " of " + of + " of my handwritten diary entry. Keep my exact words, slang, swearing, \"lol\", \"xx\", hashtags and jokes. Don't reword, shorten, summarise, censor, explain or add anything. Only: write in sentence case (a capital at the start of each sentence, \"I\" always capital, names capitalised); words I wrote in capitals for emphasis become FULL CAPS; fix obvious handwriting misreads and spelling slips (e.g. \"i're\" → \"I've\"); tidy punctuation so sentences read properly. Leave out any \"dear diary\" greeting.\n\n" +
+  return "This is a photo of page " + n + " of " + of + " of my handwritten diary entry. Keep my exact words, slang, swearing, \"lol\", \"xx\", hashtags and jokes. Don't reword, shorten, summarise, censor, explain or add anything. Keep my capitalisation EXACTLY as I wrote it: if I wrote lowercase, keep lowercase (even \"i\" and the start of sentences); if I wrote random capitals, keep them. Only fix obvious handwriting misreads and spelling slips (e.g. \"i're\" → \"i've\", keeping my case) and add punctuation only where a sentence clearly ends. Leave out any \"dear diary\" greeting.\n\n" +
   "Reply in EXACTLY this plain-text format (no JSON, no code fences):\nDATE: the date written at the top left of the first page as YYYY-MM-DD (it's " + new Date().getFullYear() + "), else none\nMOOD: 1 or 2 that fit, separated by commas, ONLY from: " + MOODS.join(", ") + "\nUNSURE: words you weren't sure about, separated by semicolons, else none\nENTRY:\nthe entry on the following lines, with a blank line between paragraphs";
 }
 
