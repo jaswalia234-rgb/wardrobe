@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>home widgets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+  /* the colours from your clock and weather */
+  :root { --tile: #c9dcef; --soft: #e4eef8; --ink: #1f3f66; --row: rgba(255,255,255,0.45); --rowdone: #ffffff; --btnfg: #ffffff; }
+  /* page colours: add &t=self (or uni, career, tutoring) to the address */
+  body.t-self     { --tile: #f2d3de; --soft: #fae9ef; --ink: #7a2f4a; }
+  /* dark ones: navy for career, mocha brown for uni */
+  body.t-uni      { --tile: #5b4234; --soft: #6f5444; --ink: #f4e8de; --row: rgba(255,255,255,0.08); --rowdone: rgba(255,255,255,0.2); --btnfg: #5b4234; }
+  body.t-career   { --tile: #1e3354; --soft: #2c456c; --ink: #e8eef8; --row: rgba(255,255,255,0.08); --rowdone: rgba(255,255,255,0.2); --btnfg: #1e3354; }
+  body.t-tutoring { --tile: #dcd3ee; --soft: #eee9f7; --ink: #47366e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; }
+  body {
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--ink); -webkit-font-smoothing: antialiased; padding: 4px;
+  }
+  .tile { height: 100%; border-radius: 18px; background: var(--tile); padding: 16px 18px; display: flex; flex-direction: column; overflow: hidden; }
+  .serif { font-family: "Newsreader", Georgia, serif; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+  .pill { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; padding: 4px 11px; border-radius: 999px; background: var(--soft); }
+
+  /* clock */
+  .clock { align-items: center; justify-content: center; gap: 8px; }
+  .clock svg { width: min(58%, 120px); height: auto; }
+  .clock .time { font-size: 22px; font-weight: 600; line-height: 1; }
+
+  /* weather */
+  .weather { justify-content: space-between; gap: 8px; }
+  .weather .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .weather .temp { font-size: 42px; font-weight: 600; line-height: 1; }
+  .weather .desc { font-size: 13px; margin-top: 4px; }
+  .weather .pill { align-self: flex-start; letter-spacing: 0; font-size: 12px; font-weight: 600; }
+  .muted { opacity: 0.75; font-size: 13px; }
+
+  /* lists, buttons, inputs */
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .title { font-family: "Newsreader", Georgia, serif; font-size: 21px; font-weight: 600; }
+  .count { font-size: 12px; }
+  .list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-top: 10px; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 10px; border: 0; border-radius: 12px;
+         background: var(--row); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+  .row .dot { flex: 0 0 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ink); }
+  .row.done { background: var(--rowdone); opacity: 0.7; }
+  .row.done .dot { background: var(--ink); }
+  .row.done .t { text-decoration: line-through; }
+  .t { font-size: 14px; font-weight: 500; line-height: 1.25; }
+  .s { font-size: 11px; opacity: 0.72; }
+  .mini { margin-left: auto; flex: 0 0 auto; font: inherit; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; border: 0; background: var(--soft); color: var(--ink); cursor: pointer; }
+  .bar { height: 6px; border-radius: 3px; background: var(--soft); margin: 10px 0 4px; overflow: hidden; }
+  .bar div { height: 100%; background: var(--ink); border-radius: 3px; transition: width .3s; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; align-content: start; }
+  .add { display: flex; gap: 6px; margin-top: 8px; }
+  .add input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: 14px; }
+  .add input::placeholder { color: var(--ink); opacity: 0.6; }
+  .btn { min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--ink); color: var(--btnfg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .more { margin-top: 6px; font: inherit; font-size: 12px; font-weight: 600; background: none; border: 0; color: var(--ink); padding: 4px 0; text-align: left; cursor: pointer; }
+  .daylab { margin: 10px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .item { padding: 7px 10px; border-radius: 12px; background: var(--row); }
+  .next .big { font-family: "Newsreader", Georgia, serif; font-size: clamp(20px, 7vw, 30px); font-weight: 600; line-height: 1.1; margin-top: 6px; }
+  .next .foot { margin-top: auto; padding: 9px 12px; border-radius: 12px; background: var(--soft); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13px; }
+  .keyform { margin: auto 0; display: flex; flex-direction: column; gap: 8px; }
+  .err { font-size: 13px; margin-top: 8px; }
+
+  /* rows: several tiles in one embed */
+  body.rowmode { padding: 0; height: 100vh; }
+  .rowwrap { height: 100vh; padding: 2px; display: flex; flex-direction: column; gap: 10px; }
+  .tabs { display: none; gap: 6px; }
+  .tabs button { flex: 1; min-height: 36px; border: 0; border-radius: 999px; background: var(--tile); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; opacity: .55; }
+  .tabs button.on { opacity: 1; }
+  .cells { flex: 1; min-height: 0; display: grid; gap: 12px; }
+  .cells.top { grid-template-columns: 1fr 1fr 2fr; }
+  .cells.two { grid-template-columns: 1fr 1fr; }
+  .cells.two.wide { grid-template-columns: 1fr 2fr; }
+  .cells > .tile { min-height: 0; }
+  .strip { display: none; }
+  @media (max-width: 620px) {
+    .cells.top { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .cells.top .strip { order: -1; }
+    .cells.top .clock, .cells.top .weather { display: none; }
+    .strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-radius: 18px; background: var(--tile); }
+    .strip .tm { font-size: 22px; font-weight: 600; }
+    .tabs { display: flex; }
+    .cells.two, .cells.two.wide { grid-template-columns: 1fr; }
+    .cells.two > .tile:not(.show) { display: none; }
+  }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ============================================================
+   home.html — the embeds on your Notion home page
+   ?w=top      clock + weather + next up   (one row)
+   ?w=middle   today + habits              (one row, tabs on phone)
+   ?w=bottom   coming up + catch-up        (one row, tabs on phone)
+   ?w=page&t=self&cat=self   clock + that page's to-dos, in that page's colour
+   (single ones still work too: ?w=clock, ?w=weather, ?w=today …)
+   ============================================================ */
+const params = new URLSearchParams(location.search);
+const which = params.get('w') || 'clock';
+const CAT = params.get('cat') || '';          // e.g. &cat=self → only self to-dos
+if (params.get('t')) document.body.classList.add('t-' + params.get('t'));
+const root = document.getElementById('root');
+const HELPER = 'https://home-helper.jaswalia234.workers.dev';
+const LEAVE_MINUTES = 45;   // how long before a class "leave by" is
+
+const pad = (n) => String(n).padStart(2, '0');
+const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayName = (d) => ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][d.getDay()];
+const shortDate = (s) => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-').map(Number); return `${d} ${MONTHS[m - 1].toLowerCase()}`; };
+const until = (d) => { const m = Math.round((d - new Date()) / 60000); if (m <= 0) return 'now'; if (m < 60) return `in ${m} min`; const h = Math.floor(m / 60); return h < 24 ? `in ${h} h ${m % 60} min` : `in ${Math.round(h / 24)} days`; };
+const dateLabel = (d) => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
+/* ---------- password ---------- */
+function getKey() {
+  const k = new URLSearchParams(location.search).get('k');
+  if (k) return k;
+  try { return localStorage.getItem('homeKey') || ''; } catch { return ''; }
+}
+function askForKey(msg) {
+  root.innerHTML = `<div class="tile" style="height:calc(100vh - 4px);margin:2px"><span class="label">home</span>
+    <form class="keyform" id="kf">
+      <span style="font-size:13px">${esc(msg || 'Type your home password once to unlock this device.')}</span>
+      <div class="add" style="margin:0"><input id="kin" type="password" placeholder="password" aria-label="password"><button class="btn">unlock</button></div>
+    </form></div>`;
+  document.getElementById('kf').onsubmit = (e) => {
+    e.preventDefault();
+    const v = document.getElementById('kin').value.trim(); if (!v) return;
+    try { localStorage.setItem('homeKey', v); } catch {}
+    start();
+  };
+}
+let schedCache = null;
+async function api(path, body) {
+  if (!body && path === '/schedule' && schedCache && Date.now() - schedCache.t < 20000) return schedCache.p;
+  const p = (async () => {
+    const r = await fetch(HELPER + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'x-key': getKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { try { localStorage.removeItem('homeKey'); } catch {} throw Object.assign(new Error('wrong password'), { key: true }); }
+    if (!r.ok) throw new Error(j.error || 'helper said ' + r.status);
+    return j;
+  })();
+  if (!body && path === '/schedule') { schedCache = { t: Date.now(), p }; p.catch(() => { schedCache = null; }); }
+  return p;
+}
+function fail(el, title, e) {
+  if (e.key) return askForKey('That password didn’t work. Try again.');
+  el.innerHTML = `${title}<div class="err">Couldn’t reach Notion: ${esc(e.message)}</div>`;
+}
+
+/* ---------- clock ---------- */
+function drawClock(el) {
+  const now = new Date();
+  const hr = ((now.getHours() % 12) + now.getMinutes() / 60) * 30 * Math.PI / 180;
+  const mn = (now.getMinutes() + now.getSeconds() / 60) * 6 * Math.PI / 180;
+  let dots = '';
+  for (let i = 0; i < 12; i++) { const a = i * 30 * Math.PI / 180; dots += `<circle cx="${50 + 39 * Math.sin(a)}" cy="${50 - 39 * Math.cos(a)}" r="1.8" fill="currentColor" opacity="0.45"/>`; }
+  el.innerHTML = `
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="var(--soft)"/>${dots}
+      <line x1="50" y1="50" x2="${50 + 22 * Math.sin(hr)}" y2="${50 - 22 * Math.cos(hr)}" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      <line x1="50" y1="50" x2="${50 + 32 * Math.sin(mn)}" y2="${50 - 32 * Math.cos(mn)}" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="50" cy="50" r="3.5" fill="currentColor"/>
+    </svg>
+    <span class="time serif">${hm(now)}</span>
+    <span class="pill">${dateLabel(now)}</span>`;
+  const s = document.getElementById('strip-time'); if (s) s.innerHTML = `<span class="tm serif">${hm(now)}</span> <span class="pill">${dateLabel(now)}</span>`;
+}
+
+/* ---------- weather (Open-Meteo: free, no key) ---------- */
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  cloud: '<path d="M7 18a4 4 0 1 1 .6-7.95A5 5 0 0 1 17 9a4 4 0 0 1 0 9z"/>',
+  rain: '<path d="M7 16a4 4 0 1 1 .6-7.95A5 5 0 0 1 17 7a4 4 0 0 1 0 9zM8 19l-1 2M12 19l-1 2M16 19l-1 2"/>',
+  snow: '<path d="M7 16a4 4 0 1 1 .6-7.95A5 5 0 0 1 17 7a4 4 0 0 1 0 9zM8 20h.01M12 20h.01M16 20h.01"/>',
+  fog: '<path d="M4 9h16M4 13h16M6 17h12"/>',
+  storm: '<path d="M7 16a4 4 0 1 1 .6-7.95A5 5 0 0 1 17 7a4 4 0 0 1 0 9zM12 15l-2 4h3l-2 4"/>',
+};
+function describe(c) {
+  if (c === 0) return ['clear', 'sun']; if (c <= 2) return ['partly cloudy', 'cloud']; if (c === 3) return ['cloudy', 'cloud'];
+  if (c <= 48) return ['foggy', 'fog']; if (c <= 67 || (c >= 80 && c <= 82)) return ['rain', 'rain'];
+  if (c <= 77 || c === 85 || c === 86) return ['snow', 'snow']; return ['thunder', 'storm'];
+}
+function tipFor(hi, rain) {
+  if (rain >= 50) return 'take an umbrella'; if (hi <= 5) return 'big coat day'; if (hi <= 12) return 'bring a jacket';
+  if (hi <= 18) return 'light layers'; return 'lovely out, enjoy it';
+}
+async function drawWeather(el) {
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=51.5072&longitude=-0.1276&current=temperature_2m,weather_code'
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FLondon&forecast_days=1';
+    const d = await (await fetch(url)).json();
+    const t = Math.round(d.current.temperature_2m), hi = Math.round(d.daily.temperature_2m_max[0]), lo = Math.round(d.daily.temperature_2m_min[0]);
+    const rain = d.daily.precipitation_probability_max[0] ?? 0;
+    const [words, icon] = describe(d.current.weather_code);
+    const svg = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg>`;
+    el.innerHTML = `
+      <div class="top"><span class="label">London</span>${svg(34)}</div>
+      <div><div class="temp serif">${t}°</div><div class="desc">${words} · ${hi}° / ${lo}°</div></div>
+      <span class="pill">${tipFor(hi, rain)}</span>`;
+    const s = document.getElementById('strip-weather'); if (s) s.innerHTML = `${svg(22)}<span class="serif" style="font-size:20px;font-weight:600">${t}°</span><span style="font-size:12px">${tipFor(hi, rain)}</span>`;
+  } catch (e) { el.innerHTML = `<span class="label">London</span><span class="muted" style="margin-top:auto">Couldn’t load the weather.</span>`; }
+}
+
+/* ---------- next up ---------- */
+async function drawNext(el) {
+  try {
+    const { items } = await api('/schedule');
+    const now = new Date();
+    const live = items.filter((x) => new Date(x.end || x.start) > now);
+    const first = live[0];
+    if (!first) { el.innerHTML = `<span class="label">next up</span><div class="big">Nothing on for two weeks</div>`; return; }
+    const s = new Date(first.start), e = new Date(first.end || first.start);
+    const on = s <= now && e > now, isDue = /due/i.test(first.name);
+    const cls = (isDue || on) ? live.find((x) => !/due/i.test(x.name) && x !== first) : null;
+    const when = (d) => ymd(d) === ymd(now) ? 'today' : ymd(d) === ymd(new Date(now.getTime() + 86400000)) ? 'tomorrow' : dayName(d);
+    const leave = (c) => { if (!c || /online/i.test(c.location || '')) return ''; return `<b>leave by ${hm(new Date(new Date(c.start).getTime() - LEAVE_MINUTES * 60000))}</b>`; };
+    const nice = (n) => n.replace(/ Submission/i, '').replace(/ is due/i, ' due');
+    el.innerHTML = `
+      <span class="label">${on ? 'on now' : 'next up'}</span>
+      <div class="big">${esc(nice(first.name))}</div>
+      <div style="font-size:13px;margin-top:4px">${when(s)} ${hm(s)}${first.location ? ' · ' + esc(first.location) : ''} · <b>${on ? 'ends ' + until(e) : until(s)}</b></div>
+      ${cls ? `<div class="foot"><span><b>next class</b> ${esc(cls.name)}, ${when(new Date(cls.start))} ${hm(new Date(cls.start))}${cls.location ? ' · ' + esc(cls.location) : ''}</span>${leave(cls)}</div>`
+        : !isDue && !on ? `<div class="foot"><span>${esc(first.type || 'class')}</span>${leave(first)}</div>` : ''}`;
+  } catch (e) { fail(el, '<span class="label">next up</span>', e); }
+}
+
+/* ---------- today ---------- */
+const T = { el: null, list: [], today: '', showOld: false };
+function paintTodos() {
+  const el = T.el; if (!el) return;
+  const mine = CAT ? T.list.filter((t) => t.category === CAT) : T.list;
+  const now = mine.filter((t) => t.date === T.today), old = mine.filter((t) => t.date && t.date < T.today);
+  const row = (t, isOld) => `<div style="display:flex;gap:6px;align-items:center">
+      <button class="row ${t.done ? 'done' : ''}" data-id="${t.id}" data-act="tick"><span class="dot"></span>
+        <span><span class="t">${esc(t.task)}</span><br><span class="s">${esc(t.category || '')}${isOld ? ' · from ' + shortDate(t.date) : ''}</span></span>
+      </button>${isOld && !t.done ? `<button class="mini" data-id="${t.id}" data-act="move" title="move to today">today</button>` : ''}</div>`;
+  el.innerHTML = `
+    <div class="head"><span class="title">${CAT ? esc(CAT) + ' to-do' : 'today'}</span><span class="count">${now.filter((t) => !t.done).length} today · ${old.filter((t) => !t.done).length} earlier</span></div>
+    <div class="list">
+      ${now.length ? now.map((t) => row(t)).join('') : '<span class="s" style="padding:6px 2px">Nothing set for today yet.</span>'}
+      ${old.length ? `<div class="daylab" style="margin-top:10px">earlier · ${old.filter((t) => !t.done).length}</div>${old.map((t) => row(t, true)).join('')}` : ''}
+    </div>
+    <form class="add" id="af"><input id="ain" placeholder="add something for today" aria-label="new to-do" autocomplete="off"><button class="btn">add</button></form>`;
+  document.getElementById('af').onsubmit = addTodo;
+}
+async function drawToday(el) {
+  T.el = el;
+  try { const j = await api('/todos'); T.list = j.todos.map((t) => ({ ...t, done: false })); T.today = j.today; paintTodos(); }
+  catch (e) { fail(el, '<span class="title">today</span>', e); }
+}
+async function addTodo(e) {
+  e.preventDefault();
+  const v = document.getElementById('ain').value.trim(); if (!v) return;
+  const tmp = { id: 'tmp', task: v, category: CAT || 'self', date: T.today, done: false };
+  T.list.push(tmp); paintTodos();
+  try { tmp.id = (await api('/todo/new', { task: v, category: CAT || 'self' })).id; paintTodos(); }
+  catch (err) { T.list = T.list.filter((t) => t !== tmp); paintTodos(); }
+}
+
+/* ---------- habits ---------- */
+const H = { el: null, list: [] };
+function paintHabits() {
+  const el = H.el; if (!el) return;
+  const done = H.list.filter((h) => h.status === 'done').length;
+  el.innerHTML = `
+    <div class="head"><span class="title">habits</span><span class="count">${done} of ${H.list.length}</span></div>
+    <div class="bar"><div style="width:${H.list.length ? Math.round(done / H.list.length * 100) : 0}%"></div></div>
+    <div class="list grid2">${H.list.length ? H.list.map((h) => `
+      <button class="row ${h.status === 'done' ? 'done' : ''}" data-id="${h.id}" data-act="habit" style="min-height:38px">
+        <span class="dot" style="flex-basis:14px;height:14px"></span><span class="t" style="font-size:13px;font-weight:400">${esc(h.name)}</span>
+      </button>`).join('') : '<span class="s">Today’s habits haven’t been made yet.</span>'}</div>`;
+}
+async function drawHabits(el) {
+  H.el = el;
+  try { H.list = (await api('/habits')).habits; paintHabits(); }
+  catch (e) { fail(el, '<span class="title">habits</span>', e); }
+}
+
+/* ---------- coming up ---------- */
+async function drawUpcoming(el) {
+  try {
+    const { items } = await api('/schedule');
+    const now = new Date();
+    const groups = [0, 1, 2].map((i) => { const d = new Date(now.getTime() + i * 86400000); return { d, list: items.filter((x) => ymd(new Date(x.start)) === ymd(d) && new Date(x.end || x.start) > now) }; });
+    const lab = (g, i) => i === 0 ? 'today' : i === 1 ? 'tomorrow' : `${dayName(g.d).slice(0, 3)} ${g.d.getDate()} ${MONTHS[g.d.getMonth()].toLowerCase()}`;
+    el.innerHTML = `<span class="title">coming up</span><div class="list" style="gap:3px;margin-top:2px">${groups.map((g, i) => `
+      <div class="daylab">${lab(g, i)}</div>
+      ${g.list.length ? g.list.map((x) => { const s = new Date(x.start), e = new Date(x.end || x.start); return `<div class="item"><div class="t" style="font-weight:600;font-size:13px">${esc(x.name)}</div><div class="s">${hm(s)}${+e !== +s ? '–' + hm(e) : ''}${x.location ? ' · ' + esc(x.location) : ''}</div></div>`; }).join('') : '<div class="s" style="padding:2px">free</div>'}`).join('')}</div>`;
+  } catch (e) { fail(el, '<span class="title">coming up</span>', e); }
+}
+
+/* ---------- catch-up ---------- */
+const C = { el: null, list: [], due: [] };
+function paintCatch() {
+  const el = C.el; if (!el) return;
+  el.innerHTML = `
+    <div class="head"><span class="title">catch-up</span><span class="count">${C.list.filter((c) => !c.done).length} to go</span></div>
+    <div class="list">${C.list.length ? C.list.map((c) => `
+      <button class="row ${c.done ? 'done' : ''}" data-id="${c.id}" data-act="catch"><span class="dot"></span>
+        <span><span class="t" style="font-size:13px">${esc(c.task)}</span><br><span class="s">from ${shortDate(c.date)}</span></span></button>`).join('') : '<span class="s">All caught up.</span>'}
+      ${C.due.map((d) => `<div class="item" style="margin-top:4px"><span class="s"><b>deadline</b></span><div class="t" style="font-size:13px">${esc(d.name.replace(/ is due/i, ''))}</div><div class="s">${dayName(new Date(d.start))} ${hm(new Date(d.start))}</div></div>`).join('')}
+    </div>`;
+}
+async function drawCatch(el) {
+  C.el = el;
+  try {
+    const [c, s] = await Promise.all([api('/catchup'), api('/schedule')]);
+    C.list = c.lectures.slice(0, 5).map((x) => ({ ...x, done: false }));
+    C.due = s.items.filter((x) => /due/i.test(x.name)).slice(0, 3);
+    paintCatch();
+  } catch (e) { fail(el, '<span class="title">catch-up</span>', e); }
+}
+
+/* ---------- taps ---------- */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  try {
+    if (act === 'old') { T.showOld = !T.showOld; paintTodos(); }
+    if (act === 'tick') { const t = T.list.find((x) => x.id === id); if (!t || id === 'tmp') return; t.done = !t.done; paintTodos(); await api('/todo/done', { id, done: t.done }); }
+    if (act === 'move') { const t = T.list.find((x) => x.id === id); t.date = T.today; paintTodos(); await api('/todo/today', { id }); }
+    if (act === 'habit') { const h = H.list.find((x) => x.id === id); h.status = h.status === 'done' ? 'pending' : 'done'; paintHabits(); await api('/habit', { id, status: h.status }); }
+    if (act === 'catch') { const c = C.list.find((x) => x.id === id); c.done = !c.done; paintCatch(); await api('/todo/done', { id, done: c.done }); }
+    if (act === 'tab') { const wrap = b.closest('.rowwrap'); wrap.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); wrap.querySelectorAll('.cells > .tile').forEach((t, i) => t.classList.toggle('show', String(i) === b.dataset.i)); }
+  } catch (err) { if (err.key) askForKey('That password didn’t work. Try again.'); }
+});
+
+/* ---------- building the page ---------- */
+const W = {
+  clock:    { cls: 'clock',   draw: drawClock,    every: 15e3, tab: 'time' },
+  weather:  { cls: 'weather', draw: drawWeather,  every: 15 * 60e3 },
+  next:     { cls: 'next',    draw: drawNext,     every: 60e3, data: true },
+  today:    { cls: '',        draw: drawToday,    every: 5 * 60e3, data: true, tab: CAT ? 'to-do' : 'today' },
+  habits:   { cls: '',        draw: drawHabits,   every: 5 * 60e3, data: true, tab: 'habits' },
+  upcoming: { cls: '',        draw: drawUpcoming, every: 10 * 60e3, data: true, tab: 'coming up' },
+  catchup:  { cls: '',        draw: drawCatch,    every: 10 * 60e3, data: true, tab: 'catch-up' },
+};
+// order on every page: time, then weather (home only), then everything else
+const ROWS = { top: ['clock', 'weather', 'next'], middle: ['today', 'habits'], bottom: ['upcoming', 'catchup'], page: ['clock', 'today'] };
+let timers = [];
+function start() {
+  timers.forEach(clearInterval); timers = [];
+  const parts = ROWS[which] || [which in W ? which : 'clock'];
+  if (parts.some((p) => W[p].data) && !getKey()) return askForKey();
+  const isRow = !!ROWS[which];
+  document.body.classList.toggle('rowmode', isRow);
+  if (isRow) {
+    const two = parts.length === 2;
+    const first = which === 'page' ? 1 : 0;   // on a phone, page rows open on the to-do tab
+    root.innerHTML = `<div class="rowwrap">
+      ${two ? `<div class="tabs">${parts.map((p, i) => `<button data-act="tab" data-i="${i}" class="${i === first ? 'on' : ''}">${W[p].tab}</button>`).join('')}</div>` : ''}
+      <div class="cells ${two ? 'two' : 'top'} ${which === 'page' ? 'wide' : ''}">
+        ${parts.map((p, i) => `<div class="tile ${W[p].cls} ${i === first ? 'show' : ''}" id="w-${p}"></div>`).join('')}
+        ${which === 'top' ? `<div class="strip"><span id="strip-time"></span><span id="strip-weather" style="display:flex;align-items:center;gap:8px"></span></div>` : ''}
+      </div></div>`;
+  } else {
+    root.innerHTML = `<div class="tile ${W[parts[0]].cls}" id="w-${parts[0]}" style="height:calc(100vh - 8px)"></div>`;
+  }
+  for (const p of parts) {
+    const el = document.getElementById('w-' + p);
+    W[p].draw(el);
+    timers.push(setInterval(() => W[p].draw(el), W[p].every));
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') start(); });
+start();
+</script>
+</body>
+</html>
