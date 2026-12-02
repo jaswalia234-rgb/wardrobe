@@ -145,6 +145,7 @@ a{color:var(--acc)}
     <div id="diaryMeta" class="hide" style="display:flex;flex-direction:column;gap:10px">
       <div class="row"><span class="label">day</span><input class="field" type="date" id="date"></div>
       <div class="row"><span class="label">mood</span><div class="chips" id="moods"></div></div>
+      <div class="row"><span class="label">your capitals</span><div class="chips" id="caseMode"><button class="chip" data-c="me">like me (lowercase)</button><button class="chip" data-c="read">as read</button></div></div>
     </div>
     <div class="unsure hide" id="unsure"></div>
     <div class="split">
@@ -354,7 +355,7 @@ function showResult(a) {
   } else {
     var d = new Date(); $("date").value = a.date || (d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
     moods = a.mood.slice(0, 2); drawMoods();
-    $("md").value = a.paras.join("\n\n");
+    diaryRaw = a.paras.join("\n\n"); applyCase();
   }
   checks = (a.unsure || []).filter(function (u) { return /^check:/i.test(u); }); checked = false;
   var fx = a.fixed || [];
@@ -373,6 +374,19 @@ function drawMoods() {
     c.appendChild(b);
   });
 }
+var caseMode = "me", diaryRaw = "";
+try { caseMode = localStorage.getItem("ink-case") || "me"; } catch (e) {}
+function likeMe(t) {
+  // "Hey" → "hey", "I" / "I'm" → "i" / "i'm"; "FUCK", "AcTUALLy", "#muchbetter" stay as they are
+  return String(t).replace(/(^|[^A-Za-z'’])([A-Z])([a-z'’]*)(?=[^A-Za-z'’]|$)/g, function (all, pre, first, rest) { return pre + first.toLowerCase() + rest; });
+}
+function applyCase() {
+  document.querySelectorAll("#caseMode .chip").forEach(function (b) { b.classList.toggle("on", b.dataset.c === caseMode); });
+  $("md").value = caseMode === "me" ? likeMe(diaryRaw) : diaryRaw; render();
+}
+document.querySelectorAll("#caseMode .chip").forEach(function (b) {
+  b.onclick = function () { if (caseMode !== b.dataset.c) { diaryRaw = caseMode === "me" ? diaryRaw : $("md").value; caseMode = b.dataset.c; try { localStorage.setItem("ink-case", caseMode); } catch (e) {} applyCase(); } };
+});
 var pad = function (n) { return String(n).padStart(2, "0"); };
 function titleCase(s) { var small = /^(a|an|and|as|at|but|by|for|in|of|on|or|the|to|vs|via)$/i; return s.split(" ").map(function (w, i) { return i && small.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1); }).join(" "); }
 $("md").oninput = render; $("title").oninput = render; $("week").oninput = render;
